@@ -316,6 +316,18 @@
   .tdio { width: 2.9em; text-align: center; box-sizing: content-box; }
   .tdp { width: 3.3em; text-align: center; box-sizing: content-box; }
   .tdr { cursor: pointer; }
+  /* 開局時間の計算（水島タブ） */
+  .bisan.kkcalc { cursor: pointer; }
+  .bisan.kkcalc .kkic { margin-left: 3px; font-size: .9em; }
+  #kkc { display: none; position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.35); align-items: flex-end; justify-content: center; }
+  #kkc.on { display: flex; }
+  #kkc .sheet { width: 100%; max-width: 520px; background: var(--card, #fff); border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  #kkc h3 { margin: 0 0 10px; font-size: 18px; } #kkc h3 small { margin-left: 8px; font-size: 13px; color: var(--sub); }
+  .kkr { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; }
+  .kkr1 { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; } .kkr1 span { color: var(--sub); }
+  .kkr2 { margin-top: 4px; font-size: 16px; } .kkr2 b { font-size: 20px; color: var(--accent); }
+  .kkr2 small { margin-left: 8px; font-size: 12px; color: var(--sub); }
+  .kkr2.ng { color: var(--red); font-weight: 800; }
   .tdes { flex: none; box-sizing: border-box; width: calc(2.9em + 3.3em + 26px); /* 入港の札（2.9em＋左右5px）＋港の札（3.3em＋左右5px）＋間6px */ text-align: center;
     font-size: 11px; font-weight: 700; border-radius: 4px; padding: 1px 5px; background: #fde2ec; color: #a3285a; }
   @media (prefers-color-scheme: dark) { .tdes { background: #3a1626; color: #f29ac0; } }
@@ -588,6 +600,7 @@
 <main>
   <div id="errors"></div>
   <section class="panel on" id="p-hh"><div class="loading">読み込み中…</div></section>
+  <div id="kkc" onclick="if (event.target === this) closeKkCalc()"><div class="sheet" id="kkc-body"></div></div>
   <section class="panel" id="p-td"><div class="loading">読み込み中…</div></section>
   <section class="panel" id="p-tm"><div class="loading">読み込み中…</div></section>
   <section class="panel" id="p-hm"><div class="loading">読み込み中…</div></section>
@@ -960,7 +973,7 @@
       + (String(s.type).includes('タンカー')  // タンカー・ガスタンカーだけ船名からGoogle検索できる
           ? `<a class="mt" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent('"' + s.ship + '" vessel')}">${esc(s.ship)}</a>`
           : esc(s.ship))
-      + `<span class="bisan">備讃 ${esc(s.time)}（${esc(s.bisanText != null ? s.bisanText : (s.kind === 'stay' && s.inPoint === s.berth ? '→' + s.outPoint : s.inPoint))}）</span></span>`
+      + `<span class="bisan kkcalc" onclick="openKkCalc(${kkRegister(s)})">備讃 ${esc(s.time)}（${esc(s.bisanText != null ? s.bisanText : (s.kind === 'stay' && s.inPoint === s.berth ? '→' + s.outPoint : s.inPoint))}）<span class="kkic">🕒</span></span></span>`
       + `${chgBadge(s)}`
       + `${showBerth ? `<span class="badge bsize" style="text-decoration:none;margin-left:6px">${esc(berthLabel(s))}</span>` : ''}</div>`  // 港内シフトがこれからあるときだけ「ASE→MPG」、済んだらシフト後の岸壁だけ
       + mizTimesHtml(s, gasKind)
@@ -968,6 +981,66 @@
       + `${s.gt !== '' ? `<span>${num(s.gt)}GT</span>` : ''}${s.length ? `<span>${esc(s.length)}m</span>` : ''}</div>${chgLines(s)}`;
   }
   // 水島の入港・出港の欄
+  // ---- 開局時間の計算（水島タブ：船名の右を押す → 基地を選ぶ）
+  //   使う行（開局目安表の2つ目の表）と基準の時刻
+  //     地蔵埼から入港：備讃東（備讃の時刻から）、鍋島（入）（入港時刻から）
+  //     二面島から入港：六口待機（入港時刻から）、鍋島（入）（入港時刻から）
+  //     出港：水島（出）（出港時刻から）
+  //     直島：宇野（入港時刻・出港時刻から）
+  //   燃料費削減で計算 → 4:00より早ければ通常で計算 → それでも4:00より早ければ「開局不可」（0:00〜3:59 には開局しない）
+  const KK_REG = [];
+  function kkRegister(s) { KK_REG.push(s); return KK_REG.length - 1; }
+  let kkBase = '姫路';
+  let kkShip = null;
+  function openKkCalc(i) { kkShip = KK_REG[i]; kkBase = '姫路'; renderKkCalc(); document.getElementById('kkc').classList.add('on'); } // 開くたびに姫路から
+  function closeKkCalc() { document.getElementById('kkc').classList.remove('on'); }
+  function setKkBase(b) { kkBase = b; renderKkCalc(); }
+  const kkMin = v => { const m = /^(\d+)\.(\d{2})$/.exec(String(v || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  function kkJobs(s) {
+    const nao = s.berth === '直島';
+    const jobs = [];
+    const arrDone = String(s.arrive) === '在港' || (s.atArrive && s.atArrive <= Date.now());
+    if (s.atArrive && !arrDone) {
+      if (nao) jobs.push({ row: '宇野', ref: s.atArrive, refName: '入港' });
+      else if (s.inPoint === '地蔵埼') {
+        if (s.atBisanIn) jobs.push({ row: '備讃東', ref: s.atBisanIn, refName: '備讃 地蔵埼' });
+        jobs.push({ row: '鍋島（入）', ref: s.atArrive, refName: '入港' });
+      } else if (s.inPoint === '二面島') {
+        jobs.push({ row: '六口待機', ref: s.atArrive, refName: '入港' });
+        jobs.push({ row: '鍋島（入）', ref: s.atArrive, refName: '入港' });
+      }
+    }
+    if (s.atDepart && s.atDepart > Date.now()) jobs.push({ row: nao ? '宇野' : '水島（出）', ref: s.atDepart, refName: '出港' });
+    return jobs;
+  }
+  function kkCalc(job, base) {
+    const col = base === '加古川' ? 1 : 0;   // 2つ目の表は「姫路」「加古川」の列だけ（飾磨は姫路の列）
+    const ri = KAIKYOKU.far.indexOf(job.row);
+    const early = ms => new Date(ms).getHours() < 4;
+    for (const mode of ['eco', 'normal']) {
+      const m = kkMin(KAIKYOKU[mode].far[col][ri]);
+      if (m == null) continue;
+      const open = job.ref - m * 60000;
+      if (!early(open)) return { open, mode, m };
+    }
+    return { open: null };
+  }
+  function renderKkCalc() {
+    const s = kkShip; if (!s) return;
+    const fmt = ms => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const hm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+    const jobs = kkJobs(s);
+    document.getElementById('kkc-body').innerHTML = `<h3>${esc(s.ship)}<small>${esc(s.berth || '')}</small></h3>`
+      + `<div class="kkseg">${['姫路', '飾磨', '加古川'].map(b => `<button class="${b === kkBase ? 'on' : ''}" onclick="setKkBase('${b}')">${b}</button>`).join('')}</div>`
+      + (jobs.length ? jobs.map(j => {
+          const r = kkCalc(j, kkBase);
+          return `<div class="kkr"><div class="kkr1"><b>${esc(j.row)}</b><span>${esc(j.refName)} ${fmt(j.ref)}</span></div>`
+            + (r.open == null ? `<div class="kkr2 ng">開局不可<small>（4:00より早くなる）</small></div>`
+               : `<div class="kkr2">開局 <b>${fmt(r.open)}</b><small>${r.mode === 'eco' ? '燃料費削減' : '通常'} −${hm(r.m)}</small></div>`) + `</div>`;
+        }).join('') : '<p class="kksub">これからの入港・出港の予定がないので、計算できません。</p>')
+      + `<p class="kksub">燃料費削減で計算し、4:00より早くなるときは通常で計算。それでも4:00より早いときは開局不可。飾磨は表の姫路の列で計算。</p>`
+      + `<div class="btns"><button onclick="closeKkCalc()">閉じる</button></div>`;
+  }
   // 右上の岸壁：シフトのない船は入った岸壁。これからシフトがある船は「ASE→MPG」、シフトが全部済んだらシフト後の岸壁だけ
   function berthLabel(s) {
     const sh = s.shifts || [];
@@ -1079,6 +1152,7 @@
     ).join('');
   }
   function renderMizushima(lpg, st) {
+    KK_REG.length = 0; // 開局時間の計算用に覚えている船をリセット
     const body = lpg.length ? shipRows(lpg) : '<div class="empty">予定なし</div>';
     document.getElementById('p-lpg').innerHTML =
         `<div class="port"><h2>⚓ 水島${windBadge('水島')}</h2>${windDetail('水島')}${body}</div>`
