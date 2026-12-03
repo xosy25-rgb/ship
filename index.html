@@ -983,7 +983,7 @@
   // 水島の入港・出港の欄
   // ---- 開局時間の計算（水島タブ：船名の右を押す → 基地を選ぶ）
   //   使う行（開局目安表の2つ目の表）と基準の時刻
-  //     地蔵埼から入港：備讃東（備讃の時刻から）、鍋島（入）（入港時刻から）
+  //     地蔵埼から入港：備讃東（備讃の時刻から）、鍋島（入）・六口待機（入港時刻から）
   //     二面島から入港：六口待機（入港時刻から）、鍋島（入）（入港時刻から）
   //     出港：水島（出）（出港時刻から）
   //     直島：宇野（入港時刻・出港時刻から）
@@ -1003,8 +1003,9 @@
     if (s.atArrive && !arrDone) {
       if (nao) jobs.push({ row: '宇野', ref: s.atArrive, refName: '入港' });
       else if (s.inPoint === '地蔵埼') {
-        if (s.atBisanIn) jobs.push({ row: '備讃東', ref: s.atBisanIn, refName: '備讃 地蔵埼' });
+        if (s.atBisanIn) jobs.push({ row: '備讃東', label: '備讃東E/S', ref: s.atBisanIn, refName: '備讃 地蔵埼' });
         jobs.push({ row: '鍋島（入）', ref: s.atArrive, refName: '入港' });
+        jobs.push({ row: '六口待機', ref: s.atArrive, refName: '入港' });
       } else if (s.inPoint === '二面島') {
         jobs.push({ row: '六口待機', ref: s.atArrive, refName: '入港' });
         jobs.push({ row: '鍋島（入）', ref: s.atArrive, refName: '入港' });
@@ -1034,7 +1035,7 @@
       + `<div class="kkseg">${['姫路', '加古川'].map(b => `<button class="${b === kkBase ? 'on' : ''}" onclick="setKkBase('${b}')">${b}</button>`).join('')}</div>`
       + (jobs.length ? jobs.map(j => {
           const r = kkCalc(j, kkBase);
-          return `<div class="kkr"><div class="kkr1"><b>${esc(j.row)}</b><span>${esc(j.refName)} ${fmt(j.ref)}</span></div>`
+          return `<div class="kkr"><div class="kkr1"><b>${esc(j.label || j.row)}</b><span>${esc(j.refName)} ${fmt(j.ref)}</span></div>`
             + (r.open == null ? `<div class="kkr2 ng">開局不可<small>（4:00より早くなる）</small></div>`
                : `<div class="kkr2">開局 <b>${fmt(r.open)}</b><small>${r.mode === 'eco' ? '燃料費削減' : '通常'} −${hm(r.m)}</small></div>`) + `</div>`;
         }).join('') : '<p class="kksub">これからの入港・出港の予定がないので、計算できません。</p>')
