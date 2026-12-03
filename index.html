@@ -1000,7 +1000,8 @@
     const nao = s.berth === '直島';
     const jobs = [];
     const arrDone = String(s.arrive) === '在港' || (s.atArrive && s.atArrive <= Date.now());
-    if (s.atArrive && !arrDone) {
+    // その日の欄の分だけ出す：入港の日の欄は入港の分だけ、出港の日の欄は出港の分だけ（同じ日に入って出る船は両方）
+    if (s.atArrive && !arrDone && s.role !== 'out') {
       if (nao) jobs.push({ row: '宇野', ref: s.atArrive, refName: '入港' });
       else if (s.inPoint === '地蔵埼') {
         if (s.atBisanIn) jobs.push({ row: '備讃東', label: '備讃東E/S', ref: s.atBisanIn, refName: '備讃 地蔵埼' });
@@ -1011,7 +1012,7 @@
         jobs.push({ row: '鍋島（入）', ref: s.atArrive, refName: '入港' });
       }
     }
-    if (s.atDepart && s.atDepart > Date.now()) jobs.push({ row: nao ? '宇野' : '水島（出）', ref: s.atDepart, refName: '出港' });
+    if (s.atDepart && s.atDepart > Date.now() && s.role !== 'in') jobs.push({ row: nao ? '宇野' : '水島（出）', ref: s.atDepart, refName: '出港' });
     return jobs;
   }
   function kkCalc(job, base) {
