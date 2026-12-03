@@ -1014,7 +1014,7 @@
     return jobs;
   }
   function kkCalc(job, base) {
-    const col = base === '加古川' ? 1 : 0;   // 2つ目の表は「姫路」「加古川」の列だけ（飾磨は姫路の列）
+    const col = base === '加古川' ? 1 : 0;   // 2つ目の表の「姫路」「加古川」の列
     const ri = KAIKYOKU.far.indexOf(job.row);
     const early = ms => new Date(ms).getHours() < 4;
     for (const mode of ['eco', 'normal']) {
@@ -1031,14 +1031,14 @@
     const hm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
     const jobs = kkJobs(s);
     document.getElementById('kkc-body').innerHTML = `<h3>${esc(s.ship)}<small>${esc(s.berth || '')}</small></h3>`
-      + `<div class="kkseg">${['姫路', '飾磨', '加古川'].map(b => `<button class="${b === kkBase ? 'on' : ''}" onclick="setKkBase('${b}')">${b}</button>`).join('')}</div>`
+      + `<div class="kkseg">${['姫路', '加古川'].map(b => `<button class="${b === kkBase ? 'on' : ''}" onclick="setKkBase('${b}')">${b}</button>`).join('')}</div>`
       + (jobs.length ? jobs.map(j => {
           const r = kkCalc(j, kkBase);
           return `<div class="kkr"><div class="kkr1"><b>${esc(j.row)}</b><span>${esc(j.refName)} ${fmt(j.ref)}</span></div>`
             + (r.open == null ? `<div class="kkr2 ng">開局不可<small>（4:00より早くなる）</small></div>`
                : `<div class="kkr2">開局 <b>${fmt(r.open)}</b><small>${r.mode === 'eco' ? '燃料費削減' : '通常'} −${hm(r.m)}</small></div>`) + `</div>`;
         }).join('') : '<p class="kksub">これからの入港・出港の予定がないので、計算できません。</p>')
-      + `<p class="kksub">燃料費削減で計算し、4:00より早くなるときは通常で計算。それでも4:00より早いときは開局不可。飾磨は表の姫路の列で計算。</p>`
+      + `<p class="kksub">燃料費削減で計算し、4:00より早くなるときは通常で計算。それでも4:00より早いときは開局不可。</p>`
       + `<div class="btns"><button onclick="closeKkCalc()">閉じる</button></div>`;
   }
   // 右上の岸壁：シフトのない船は入った岸壁。これからシフトがある船は「ASE→MPG」、シフトが全部済んだらシフト後の岸壁だけ
