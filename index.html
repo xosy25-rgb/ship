@@ -288,6 +288,10 @@
   .kind.tout { background: #fde4d4; color: #b4501a; }
   @media (prefers-color-scheme: dark) { .kind.tin { background: #173323; color: #5fd08f; } .kind.tout { background: #3d2415; color: #f29a62; } }
   .ship.past .kind.tin, .ship.past .kind.tout { opacity: .6; }
+  /* 沖待ち ⇔ 入港済み（在港）の切り替えボタン（札の見た目のまま押せる） */
+  button.kind.bswitch { font-family: inherit; border: 0; cursor: pointer; line-height: inherit; }
+  button.kind.bswitch::after { content: ' ⇄'; font-size: .85em; opacity: .7; }
+  .kind.berthed { background: var(--accent-soft); color: var(--accent); }
   /* 沖待ち（入港済みで出港予定がまだない船）：船名の左（在港の代わり） */
   .kind.wait { background: #e6e0f7; color: #5b3fb5; }
   @media (prefers-color-scheme: dark) { .kind.wait { background: #2a2342; color: #b9a6f5; } }
@@ -927,7 +931,10 @@
                         s.kind === 'in' && s.to ? '→ ' + s.to : '',
                         s.fromWest && s.westInfo ? '← ' + (s.westVia === '備讃' ? '備讃 ' : '') + s.westInfo : ''].filter(Boolean).map(esc).join('</span><span>');
           return `<div class="ship${s.past ? ' past' : ''}${chgClass(s)}" data-ship="${esc(s.ship)}">`
-               + `<div class="row1"><span class="name">${s.past ? '<span class="kind tout">出港済</span>' : s.tag === 'west' ? '<span class="kind west">西から</span>' : s.tag === 'stay' ? (s.depart === '未定' ? '<span class="kind wait">沖待ち</span>' : '<span class="kind">在港</span>') : '<span class="kind tin">入港</span>'}`
+               + `<div class="row1"><span class="name">${s.past ? '<span class="kind tout">出港済</span>' : s.tag === 'west' ? '<span class="kind west">西から</span>' : s.tag === 'stay' ? (s.depart === '未定'
+                   // 沖待ち・入港済みにした船は、札を押して切り替えられる
+                   ? `<button type="button" class="kind ${s.berthed ? 'berthed' : 'wait'} bswitch" data-berthed="${s.berthed ? 0 : 1}" data-port="${esc(p.port)}" data-ship="${esc(s.ship)}">${s.berthed ? '在港' : '沖待ち'}</button>`
+                   : '<span class="kind">在港</span>') : '<span class="kind tin">入港</span>'}`
                + `${s.fromWest && s.tag !== 'west' && !s.past ? '<span class="kind west">西から</span>' : ''}${s._port === '飾磨' ? '<span class="kind skm">飾磨</span>' : ''}${shipLink(s)}<span class="bisan">${akashi}</span></span>${chgBadge(s)}${badges}</div>`
                + (s.showArrive && !s.past ? hzTimes(s)   // 入港・出港の両方が出る船：水島タブと同じく、入港が終われば「入港 済み」＋出港の札に色
                  : `<div class="times${s.gas ? ' gas' : ''}" style="margin-left:0"><span>出港 <b>${s.past ? '出港済み' : esc(s.depart)}</b>`)
@@ -1535,9 +1542,10 @@
     const rows = [];
     (d.harima || []).forEach(p => p.days.forEach(day => day.ships.forEach(s => {
       if (s.past || s.tag !== 'stay') return;
-      const wait = s.depart === '未定';
+      const wait = s.depart === '未定' && !s.berthed;
       rows.push(`<div class="mrow"><div class="mi"><div class="mn"><span class="mtag${wait ? ' wait' : ''}">${wait ? '沖待ち' : '在港'}</span>${esc(s.ship)}</div>`
         + `<div class="ms">${esc(p.port)}・${esc(s.via || '明石')} ${esc(s.akashi || '')}・出港 ${esc(s.depart)}</div></div>`
+        + (s.depart === '未定' ? `<button data-berthed="${s.berthed ? 0 : 1}" data-port="${esc(p.port)}" data-ship="${esc(s.ship)}">${s.berthed ? '沖待ちに戻す' : '入港済みにする'}</button>` : '')
         + `<button class="go" data-gone="1" data-port="${esc(p.port)}" data-ship="${esc(s.ship)}">出港済にする</button></div>`);
     })));
     const gone = (d.gone || []).map(g => `<div class="mrow"><div class="mi"><div class="mn">${esc(g.ship)}</div>`
@@ -1547,6 +1555,19 @@
       + `<div class="mlist">${rows.join('') || '<div class="mempty">在港・沖待ちの船はありません</div>'}</div>`
       + (gone ? `<h4>出港済にした船</h4><div class="mlist">${gone}</div>` : '');
   }
+  // 沖待ち ⇔ 入港済み（在港）の切り替え（東播磨・姫路のタブの札、☰の在港・沖待ち）
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button[data-berthed]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const on = b.dataset.berthed === '1';
+    if (!confirm(`${b.dataset.ship} を${on ? '入港済み（在港）にします' : '沖待ちに戻します'}か？`)) return;
+    b.disabled = true; const old = b.textContent; b.textContent = '保存中…';
+    google.script.run
+      .withSuccessHandler(() => { lastLoaded = 0; load(false); })
+      .withFailureHandler(err => { b.disabled = false; b.textContent = old; alertBox('保存できませんでした：' + (err && err.message || err)); })
+      .setBerthed(b.dataset.port, b.dataset.ship, on);
+  }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button[data-gone]');
     if (!b) return;
