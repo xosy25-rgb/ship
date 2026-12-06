@@ -1502,8 +1502,8 @@
       + `<div class="tku">`
       + `<div class="tkrow" style="border-top:0"><span>今の間隔</span><b>${u.interval}分ごと</b></div>`
       + `<div class="tkrow"><span>今日の読み込み</span><b>${u.runs}回</b></div>`
-      + `<div class="tkrow"><span>昼（${u.nightHours[1]}時〜23時台）</span><b>${u.dayMin}分ごと</b></div>`
-      + `<div class="tkrow"><span>夜（${u.nightHours[0]}時〜${u.nightHours[1] - 1}時台）</span><b>${u.nightMin}分ごと</b></div>`
+      + `<div class="tkrow"><span>昼（${u.nightTo}〜${u.nightFrom}）</span><b>${u.dayMin}分ごと</b></div>`
+      + `<div class="tkrow"><span>夜（${u.nightFrom}〜${u.nightTo}）</span><b>${u.nightMin}分ごと</b></div>`
       + u.slow.map(x => `<div class="tkrow"><span>合計 ${x.overMin}分を超えたら</span><b>${x.minutes}分ごと</b></div>`).join('')
       + `</div>`
       + `<p class="mnote">上限は Google の無料枠（トリガーの合計 1日90分）。表示は読み込みの時間だけで、すぐ終わる回やほかのスクリプトの分は入らないため、実際はこれより10分ほど多めです。毎日0時に0に戻ります。</p>`;
