@@ -1491,7 +1491,7 @@
     const st = u.slowed ? `<span class="tkst ${u.interval >= s2.minutes ? 'h' : 'w'}">安全装置：${u.interval}分ごとに変更中</span>`
                         : `<span class="tkst">ふつう（${u.night ? '夜' : '昼'}の間隔）</span>`;
     return `<div class="tku">`
-      + `<div class="ms">今日の読み込みの合計</div>`
+      + `<div class="ms">今日の合計（読み込み・見回り）</div>`
       + `<div class="tkbig">${u.min}分<small>／ 上限 ${L}分</small></div>`
       + `<div class="tkbar"><div class="tkfill ${lv}" style="width:${pct(u.min)}%"></div>`
       + u.slow.map(x => `<div class="tkmark" style="left:${pct(x.overMin)}%"></div>`).join('') + `</div>`
@@ -1506,7 +1506,7 @@
       + `<div class="tkrow"><span>夜（${u.nightFrom}〜${u.nightTo}）</span><b>${u.nightMin}分ごと</b></div>`
       + u.slow.map(x => `<div class="tkrow"><span>合計 ${x.overMin}分を超えたら</span><b>${x.minutes}分ごと</b></div>`).join('')
       + `</div>`
-      + `<p class="mnote">上限は Google の無料枠（トリガーの合計 1日90分）。表示は読み込みの時間だけで、すぐ終わる回やほかのスクリプトの分は入らないため、実際はこれより10分ほど多めです。毎日0時に0に戻ります。</p>`;
+      + `<p class="mnote">上限は Google の無料枠（トリガーの合計 1日90分）。表示は読み込みと見回りの時間（起動にかかる時間の見込みも含む）。同じ Google アカウントのほかのスクリプトの分は入らないので、実際はそれより少し多めです。毎日0時に0に戻ります。</p>`;
   }
   function openMenu() { menuView = ''; renderMenu(); document.getElementById('menu').classList.add('on'); }
   function closeMenu() { document.getElementById('menu').classList.remove('on'); }
