@@ -1,4 +1,12 @@
 <!DOCTYPE html>
+<!--
+  【パネル向けの決まり】このページは自宅のパネル（Android 7 の WebView、Chrome 52 相当）でも表示している。
+  ・JavaScript は ES2016 まで。async/await、?.、??、{...obj} は使わない。
+  ・padStart など新しい機能は使わないか、ポリフィルを足す（padStart は頭の script で追加済み）。
+  ・CSS の grid や flex の gap はパネルでは効かない。崩れても困らない使い方にする。
+  ・GitHub に保存すると Actions の「パネル向けチェック」が動き、引っかかると ntfy に知らせが届く。
+  ・パネルは ?tab=td（本日のタブ）を付けて開いている。タブを選ぶ処理を変えるときもこれを残す。
+-->
 <html lang="ja">
 <head>
 <base target="_top">
