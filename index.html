@@ -144,6 +144,11 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   .tku .tkrow b { font-variant-numeric: tabular-nums; }
   .tku .tkst { display: inline-block; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 1px 8px; background: #e3f3e5; color: #2e7d32; }
   .tku .tkst.w { background: #fff3cd; color: #8a6300; } .tku .tkst.h { background: #fde2e1; color: #b3261e; }
+  .tku .tkplanm { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--accent); }
+  .tku .tkplan { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 14px; }
+  .tku .tkplan .tkst { margin-right: 8px; }
+  .tku .tkrow b.tkw { color: #8a6300; } .tku .tkrow b.tkh { color: #b3261e; }
+  .tku .tksub { font-size: 12px; font-weight: 400; color: var(--sub); margin-left: 4px; }
   .meta .msrc { font-size: 10px; line-height: 1.25; color: var(--sub); min-width: 0; overflow: hidden; text-overflow: ellipsis;
     align-self: center; margin-left: 2px; }
   button.reload { border: 1px solid var(--line); background: var(--card); color: var(--accent);
@@ -1533,6 +1538,17 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       + `<p class="kksub">起：平成20年8月1日　更：平成29年8月25日（時間.分）</p>`;
   }
   // ☰ 更新の状況：裏の自動更新（tick）の今日の使用量と、今の間隔
+  // 予定と比べた判定（☰の一覧と「更新の状況」で使う）
+  function usageJudge(u) {
+    const r = u && u.ratio != null ? u.ratio : 1;
+    const early = !u || u.planNowMin == null || u.planNowMin < 3; // 0時すぎは数字が小さくて比べにくい
+    const j = early ? { label: 'まだ判定できません', cls: '' }
+      : r <= 1.15 ? { label: '予定どおり', cls: '' }
+      : r <= 1.35 ? { label: 'やや多い', cls: 'w' } : { label: '多い', cls: 'h' };
+    const s1 = u && u.slow && u.slow[0] ? u.slow[0].overMin : 65;
+    j.pcls = u && u.projMin > (u.limitMin || 90) ? 'tkh' : u && u.projMin > s1 ? 'tkw' : '';
+    return j;
+  }
   function usageHtml(u) {
     if (!u) return `<p class="mnote">まだ記録がありません（新しいトリガー setupTick を実行すると記録が始まります）。</p>`;
     const L = u.limitMin, pct = v => Math.min(100, v / L * 100);
@@ -1540,15 +1556,27 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     const lv = u.min > s2.overMin ? 'h' : u.min > s1.overMin ? 'w' : '';
     const st = u.slowed ? `<span class="tkst ${u.interval >= s2.minutes ? 'h' : 'w'}">安全装置：${u.interval}分ごとに変更中</span>`
                         : `<span class="tkst">ふつう（${u.night ? '夜' : '昼'}の間隔）</span>`;
+    // 予定との比べ（この時間の目安と比べて、多いか）
+    const j = usageJudge(u);
+    const plan = u.planNowMin == null ? '' :
+        `<div class="tkplan"><span class="tkst ${j.cls}">${j.label}</span>`
+      + `<span>この時間の予定 <b>${u.planNowMin}分</b>（予定の${Math.round(u.ratio * 100)}%）</span></div>`;
     return `<div class="tku">`
       + `<div class="ms">今日の合計（読み込み・見回り）</div>`
       + `<div class="tkbig">${u.min}分<small>／ 上限 ${L}分</small></div>`
       + `<div class="tkbar"><div class="tkfill ${lv}" style="width:${pct(u.min)}%"></div>`
-      + u.slow.map(x => `<div class="tkmark" style="left:${pct(x.overMin)}%"></div>`).join('') + `</div>`
+      + u.slow.map(x => `<div class="tkmark" style="left:${pct(x.overMin)}%"></div>`).join('')
+      + (u.planNowMin != null ? `<div class="tkplanm" style="left:${pct(u.planNowMin)}%"></div>` : '') + `</div>`
       + `<div class="tkscale"><span style="left:0;transform:none">0</span>`
       + u.slow.map(x => `<span style="left:${pct(x.overMin)}%">${x.overMin}</span>`).join('')
       + `<span style="right:0;left:auto;transform:none">${L}分</span></div>`
+      + plan
       + `<div style="margin-top:8px">${st}</div></div>`
+      + (u.projMin == null ? '' : `<div class="tku">`
+      + `<div class="tkrow" style="border-top:0"><span>今日の終わりの見込み</span><b class="${j.pcls}">${u.projMin}分</b></div>`
+      + `<div class="tkrow"><span>予定（1日）</span><b>${u.planDayMin}分</b></div>`
+      + `<div class="tkrow"><span>1回の読み込み（平均）</span><b>${u.avgSec != null ? u.avgSec + '秒' : '-'}<small class="tksub">（予定 ${u.planRunSec}秒）</small></b></div>`
+      + `</div>`)
       + `<div class="tku">`
       + `<div class="tkrow" style="border-top:0"><span>今の間隔</span><b>${u.interval}分ごと</b></div>`
       + `<div class="tkrow"><span>今日の読み込み</span><b>${u.runs}回</b></div>`
@@ -1556,7 +1584,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       + `<div class="tkrow"><span>夜（${u.nightFrom}〜${u.nightTo}）</span><b>${u.nightMin}分ごと</b></div>`
       + u.slow.map(x => `<div class="tkrow"><span>合計 ${x.overMin}分を超えたら</span><b>${x.minutes}分ごと</b></div>`).join('')
       + `</div>`
-      + `<p class="mnote">上限は Google の無料枠（トリガーの合計 1日90分）。表示は読み込みと見回りの時間（起動にかかる時間の見込みも含む）。同じ Google アカウントのほかのスクリプトの分は入らないので、実際はそれより少し多めです。毎日0時に0に戻ります。</p>`;
+      + `<p class="mnote">「この時間の予定」は、予定どおり（1回 ${u.planRunSec || 7}秒）なら今ごろ何分になっているかの目安で、メーターの青い線です。予定の115%までは「予定どおり」、135%までは「やや多い」、それより上は「多い」。見込みは、今のペースのまま0時まで続いた場合です。<br>上限は Google の無料枠（トリガーの合計 1日90分）。表示は読み込みと見回りの時間（起動にかかる時間の見込みも含む）。同じ Google アカウントのほかのスクリプトの分は入らないので、実際はそれより少し多めです。毎日0時に0に戻ります。</p>`;
   }
   function openMenu() { menuView = ''; renderMenu(); document.getElementById('menu').classList.add('on'); }
   function closeMenu() { document.getElementById('menu').classList.remove('on'); }
@@ -1603,7 +1631,8 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     if (key === 'usage') {
       const u = d.usage;
       if (!u) return '記録がありません';
-      return `今日 ${u.min}分／${u.limitMin}分・${u.interval}分ごと` + (u.slowed ? '（安全装置で間隔をあけ中）' : u.night ? '（夜）' : '');
+      const jg = u.planNowMin != null && u.planNowMin >= 3 ? '・' + usageJudge(u).label : '';
+      return `今日 ${u.min}分／${u.limitMin}分・${u.interval}分ごと` + (u.slowed ? '（安全装置で間隔をあけ中）' : u.night ? '（夜）' : '') + jg;
     }
     if (key === 'telegram') return '通知のトークを開く';
     if (key === 'tide') {
