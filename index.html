@@ -59,6 +59,10 @@
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 })();
 </script>
+<script>
+/* 古いブラウザ（パネルの Chrome 52 相当など）にない機能を足す。新しいブラウザでは何もしない */
+if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { var s = String(this); c = c === undefined ? ' ' : String(c); if (s.length >= n || !c) return s; var p = ''; while (p.length < n - s.length) p += c; return p.slice(0, n - s.length) + s; };
+</script>
 <style>
   :root {
     --bg: #f3f5f8;
@@ -166,6 +170,12 @@
   nav button[data-tab="tm"] { grid-column: 4 / 7; }
   nav button[data-tab="td"].on, nav button[data-tab="tm"].on { background: var(--accent); color: #fff; border-color: var(--accent); }
   nav button[data-tab="td"].on .count, nav button[data-tab="tm"].on .count { background: rgba(255,255,255,.25); color: #fff; }
+  /* グリッドが使えない古いブラウザ：上の段に3つ、下の段に本日・明日 */
+  @supports not (display: grid) {
+    nav { flex-wrap: wrap; }
+    nav button { flex: 1 1 30%; margin: 0 2px; }
+    nav button[data-tab="td"], nav button[data-tab="tm"] { -webkit-box-ordinal-group: 3; order: 2; flex: 1 1 40%; margin-top: 4px; }
+  }
 
   main { padding: 12px 16px 40px; max-width: 720px; margin: 0 auto; }
   .panel { display: none; }
@@ -294,7 +304,7 @@
   .bisan { font-weight: 400; font-size: 13px; color: var(--sub); margin-left: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
   /* 設定 */
-  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 20; display: none; align-items: flex-end; justify-content: center; }
+  .sheet-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.4); z-index: 20; display: none; align-items: flex-end; justify-content: center; }
   .sheet-bg.on { display: flex; }
   .sheet { background: var(--card); width: 100%; max-width: 520px; border-radius: 16px 16px 0 0; padding: 18px 16px 24px; max-height: 88vh; overflow-y: auto; }
   .sheet h4 { margin: 14px 0 8px; font-size: 14px; color: var(--accent); }
@@ -340,9 +350,9 @@
   /* 開局時間の計算（水島タブ） */
   .bisan.kkcalc { cursor: pointer; }
   .bisan.kkcalc .kkic { margin-left: 3px; font-size: .9em; }
-  #kkc { display: none; position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.35); align-items: flex-end; justify-content: center; }
+  #kkc { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; background: rgba(0,0,0,.35); align-items: flex-end; justify-content: center; }
   #kkc.on { display: flex; }
-  #kkc .sheet { width: 100%; max-width: 520px; background: var(--card, #fff); border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  #kkc .sheet { width: 100%; max-width: 520px; background: var(--card, #fff); border-radius: 16px 16px 0 0; padding: 16px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
   #kkc h3 { margin: 0 0 10px; font-size: 18px; } #kkc h3 small { margin-left: 8px; font-size: 13px; color: var(--sub); }
   .kkr { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; }
   .kkr1 { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; } .kkr1 span { color: var(--sub); }
@@ -479,6 +489,13 @@
   .hm select { font-size: 17px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
   .sheet .btns { display: flex; gap: 8px; margin-top: 6px; }
   .sheet .btns button { flex: 1; padding: 11px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .sheet .shr { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .sheet .shr h4 { margin: 0 0 6px; }
+  .sheet .shrurl { font-size: 14px; color: var(--sub); word-break: break-all; user-select: all; -webkit-user-select: all;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .sheet .shrbtn { width: 100%; margin-top: 8px; padding: 12px; font-size: 16px; font-weight: 700; border-radius: 10px;
+    border: 1px solid var(--accent); background: var(--card); color: var(--accent); }
+  .sheet .shrmsg { min-height: 1.4em; margin-top: 4px; font-size: 13px; text-align: center; color: #2e7d32; }
   .sheet .btns button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .sheet .msg { font-size: 13px; color: var(--red); min-height: 18px; margin-top: 6px; }
   /* メニュー */
@@ -607,6 +624,12 @@
       <button class="primary" id="s-save" onclick="saveSettings()">保存</button>
     </div>
     <div class="msg" id="s-msg"></div>
+    <div class="shr">
+      <h4>共有用URL</h4>
+      <div class="shrurl" id="s-share-url"></div>
+      <button class="shrbtn" id="s-share-btn" onclick="copyShareUrl()">URLをコピー</button>
+      <div class="shrmsg" id="s-share-msg"></div>
+    </div>
   </div>
 </div>
 
@@ -674,7 +697,8 @@
       if (i >= 0 && i < TABS.length) showTab(TABS[i]);
     }, { passive: true });
   })();
-  try { const t = localStorage.getItem('shipTab'); if (t) showTab(t); } catch (e) {}
+  // 最初のタブ：アドレスに ?tab=td などが付いていればそのタブ（パネル用）、なければ前回最後に見たタブ
+  try { const q = location.search.match(/[?&]tab=(\w+)/); const t = q ? q[1] : localStorage.getItem('shipTab'); if (t) showTab(t); } catch (e) {}
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const num = n => (n === '' || n == null) ? '' : Number(n).toLocaleString();
@@ -1364,7 +1388,33 @@
       + `<input type="number" inputmode="numeric" min="0" max="24" id="s-${f.key}-h" value="${Math.floor(currentSettings[f.key] / 60)}">時間`
       + `<input type="number" inputmode="numeric" min="0" max="59" id="s-${f.key}-m" value="${currentSettings[f.key] % 60}">分</div></div>`).join('');
     document.getElementById('s-msg').textContent = '';
+    document.getElementById('s-share-url').textContent = SHARE_URL;
+    document.getElementById('s-share-msg').textContent = '';
     document.getElementById('sheet').classList.add('on');
+  }
+  // ---- 共有用URL（ホーム画面に置ける版）。「//」は書かずに組み立てる（GAS が消してしまうため）
+  const SHARE_URL = ['https:', '', 'xosy25-rgb.github.io', 'ship', ''].join('/');
+  function copyShareUrl() {
+    const msg = document.getElementById('s-share-msg');
+    const done = () => { msg.style.color = ''; msg.textContent = 'コピーしました'; setTimeout(() => { msg.textContent = ''; }, 2500); };
+    const fallback = () => {
+      // 古い方法でコピー（GAS の画面ではこちらになることがある）
+      const ta = document.createElement('textarea');
+      ta.value = SHARE_URL; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, SHARE_URL.length);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (ok) return done();
+      // どちらもだめなら、URL を選んだ状態にして長押しでコピーしてもらう
+      const r = document.createRange(); r.selectNodeContents(document.getElementById('s-share-url'));
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      msg.style.color = 'var(--sub)'; msg.textContent = 'URLを長押ししてコピーしてください';
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SHARE_URL).then(done, fallback);
+      else fallback();
+    } catch (e) { fallback(); }
   }
   function closeSettings() { document.getElementById('sheet').classList.remove('on'); }
   function saveSettings() {
