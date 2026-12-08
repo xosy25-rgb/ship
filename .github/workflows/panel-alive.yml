@@ -1,0 +1,24 @@
+name: panel-alive
+on:
+  schedule:
+    - cron: '20 0 * * *'   # 毎朝9:20ごろ（日本時間）。GitHubの都合で少し遅れることがあります
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 元気チェックが届いているか
+        env:
+          T: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          node -e '
+          (async () => {
+            const t = process.env.T;
+            const j = new Date(Date.now() + 9 * 3600e3);
+            const since = Math.floor((Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate(), 8, 55) - 9 * 3600e3) / 1000);
+            const txt = await (await fetch(`https://ntfy.sh/${t}/json?poll=1&since=${since}`)).text();
+            const ok = txt.split("\n").some(l => { try { const o = JSON.parse(l); return o.event === "message" && /今日も動いています|確かめてほしいところがあります/.test(o.message || ""); } catch (e) { return false; } });
+            console.log(ok ? "届いています" : "届いていません");
+            if (!ok) await fetch("https://ntfy.sh/", { method: "POST", body: JSON.stringify({ topic: t, title: "パネルから返事がありません", message: "けさ9時の元気チェックが届いていません。パネルが止まっているか、ネットが切れているかもしれません。", priority: 4, tags: ["warning"] }) });
+          })();
+          '
