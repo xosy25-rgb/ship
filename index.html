@@ -5,7 +5,7 @@
   ・padStart など新しい機能は使わないか、ポリフィルを足す（padStart は頭の script で追加済み）。
   ・CSS の grid や flex の gap はパネルでは効かない。崩れても困らない使い方にする。
   ・GitHub に保存すると Actions の「パネル向けチェック」が動き、引っかかると ntfy に知らせが届く。
-  ・パネルは ?tab=td（本日のタブ）を付けて開いている。タブを選ぶ処理を変えるときもこれを残す。
+  ・パネルは ?tab=td&dark=1（本日のタブ・暗い色）を付けて開いている。タブを選ぶ処理や色の切り替えを変えるときもこれを残す。
 -->
 <html lang="ja">
 <head>
@@ -607,6 +607,14 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   #menu .tgrid .tide .tc small { font-size: 11px; color: var(--sub); margin-left: 1px; }
   #menu .tgrid .tide .tr.now .tc small { color: inherit; }
 </style>
+<script>
+/* ?dark=1 で開いたときは、端末の設定に関係なく暗い色にする（パネルの Chrome 52 は prefers-color-scheme が効かないため） */
+(function () {
+  if (!/[?&]dark=1(&|$)/.test(location.search)) return;
+  var ss = document.getElementsByTagName('style');
+  for (var i = 0; i < ss.length; i++) ss[i].textContent = ss[i].textContent.replace(/@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)/g, '@media all');
+})();
+</script>
 </head>
 <body>
 <div id="ptr"><div class="bubble"><span class="arrow">↓</span> <span class="label">引っ張って更新</span></div></div>
