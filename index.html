@@ -1034,7 +1034,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   // ---- 水島（LPG と 全岸壁）
   // 水島の船1隻ぶんの中身（カードの枠は外側で付ける）
   function mizInner(s, showBerth) {
-    const gasKind = s.gasKind || (String(s.type).includes('ガス') ? 'LPG' : ''); // LPG：MB1・MB2 の 4万〜5万GT、それ以外のガスタンカーは LNG
+    const gasKind = s.gasKind || (String(s.type).includes('ガス') ? 'LPG' : ''); // LPG：MB1・MB2 の 4万〜6万GT、それ以外のガスタンカーは LNG
     const fromWest = s.fromWest != null ? s.fromWest : s.inPoint === '二面島'; // 二面島から入る船＝西から来る船
     return `<div class="row1"><span class="name">${gasKind ? `<span class="kind ${gasKind === 'LNG' ? 'lng' : 'lpg'}">${gasKind}</span>` : ''}`  // タンカーの札は出さない（LPG・LNG だけ）
       + (s.naoWait ? '<span class="kind wait">沖待ち</span>' : '')  // 直島：岸壁が空いていない（出し入れで判断）
@@ -1227,7 +1227,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     const body = lpg.length ? shipRows(lpg) : '<div class="empty">予定なし</div>';
     document.getElementById('p-lpg').innerHTML =
         `<div class="port"><h2>⚓ 水島${windBadge('水島')}</h2>${windDetail('水島')}${body}</div>`
-      + `<p class="note">MB1・MB2：ガスタンカー（LPG・総トン数4万〜5万）とタンカー。それ以外のガスタンカーはLNGの札。MA5・MA6：タンカー・ガスタンカー。MPG・ASE：ばら積み船・貨物船。直島：船の種類を問わず全部。岸壁が1つなので出し入れで判断し、前の船がまだ出ていない（出港予定がない、または入港より2:00以上後）ときは「沖待ち」（入港＝前の船の出港の時刻）。沖待ちの船は岸壁に入るまで出し続ける（入港＝備讃＋${hm(st.naoArriveAddMin != null ? st.naoArriveAddMin : 100)}、出港＝備讃−${hm(st.naoDepartMinusMin != null ? st.naoDepartMinusMin : 70)}。ポートラジオは使わない）。タンカー・ガスタンカーは船名を押すとGoogleで「船名 vessel」を検索して、船の種類（Type）を確認できます。何泊もする船は、入港する日と出港する日の両方に出す（出港する日の欄には入港日を出す。LPGは泊数も）。同じ日・同じ岸壁で出港と入港があるときは「出入れ」にまとめる。入港が「在港」の船は入港済みで入港日の記録がない船。入港＝備讃の時刻＋${hm(st.mizArriveAddMin)}。出港はみずしまポートラジオの出港時刻（「PR」の印）を使い、ポートラジオに載っていないときと、ポートラジオの時刻が出たあとに備讃の出港予定が${hm(st.mizRadioDiffMin != null ? st.mizRadioDiffMin : 60)}以上変わったときは、備讃の時刻−${hm(st.mizDepartMinusMin)}（⚙で変更可）。右の記号は入る岸壁。<br>出港時刻の情報提供：みずしまポートラジオ</p>`;
+      + `<p class="note">MB1・MB2：ガスタンカー（LPG・総トン数4万〜6万）とタンカー。それ以外のガスタンカーはLNGの札。MA5・MA6：タンカー・ガスタンカー。MPG・ASE：ばら積み船・貨物船。直島：船の種類を問わず全部。岸壁が1つなので出し入れで判断し、前の船がまだ出ていない（出港予定がない、または入港より2:00以上後）ときは「沖待ち」（入港＝前の船の出港の時刻）。沖待ちの船は岸壁に入るまで出し続ける（入港＝備讃＋${hm(st.naoArriveAddMin != null ? st.naoArriveAddMin : 100)}、出港＝備讃−${hm(st.naoDepartMinusMin != null ? st.naoDepartMinusMin : 70)}。ポートラジオは使わない）。タンカー・ガスタンカーは船名を押すとGoogleで「船名 vessel」を検索して、船の種類（Type）を確認できます。何泊もする船は、入港する日と出港する日の両方に出す（出港する日の欄には入港日を出す。LPGは泊数も）。同じ日・同じ岸壁で出港と入港があるときは「出入れ」にまとめる。入港が「在港」の船は入港済みで入港日の記録がない船。入港＝備讃の時刻＋${hm(st.mizArriveAddMin)}。出港はみずしまポートラジオの出港時刻（「PR」の印）を使い、ポートラジオに載っていないときと、ポートラジオの時刻が出たあとに備讃の出港予定が${hm(st.mizRadioDiffMin != null ? st.mizRadioDiffMin : 60)}以上変わったときは、備讃の時刻−${hm(st.mizDepartMinusMin)}（⚙で変更可）。右の記号は入る岸壁。<br>出港時刻の情報提供：みずしまポートラジオ</p>`;
     // 件数は船の数（何泊もする船は入港の日と出港の日の2か所に出るので、重ねて数えない）
     // 水島タブが見えていないときは幅が測れないので、タブを開いたときにも合わせる（showTab）
     requestAnimationFrame(fitMizTimes);
