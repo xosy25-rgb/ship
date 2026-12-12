@@ -297,8 +297,17 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   button.umtb small { font-size: 10px; font-weight: 600; }
   .umt { border-bottom: 1px solid var(--line); background: var(--bg); padding: 6px 10px 8px; }
   .umt .umcap { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--sub); margin-bottom: 4px; }
-  .umt .umcap a { color: var(--accent); font-weight: 700; text-decoration: none; }
+  .umt .umcap a { color: var(--accent); font-weight: 700; text-decoration: none; white-space: nowrap; margin-left: 8px; }
   .umt .umnote { font-size: 11px; color: var(--sub); margin-top: 4px; }
+  .wmport .wmhead { font-size: 16px; font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; }
+  .wmport .wmnow { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+  .wmport .wmnow b { color: var(--text); }
+  .wmport .umt { background: transparent; border: 0; padding: 0; }
+  .wtl tr.umwx td { padding: 3px 0 0; border-top: 0; }
+  .wtl tr.umwx img.umic { width: 26px; height: 26px; vertical-align: middle; }
+  .wtl tr.umtp td, .wtl tr.umrn td { border-top: 0; padding: 1px 0; font-size: 12px; }
+  .wtl tr.umrn td { color: var(--sub); font-size: 11px; }
+  .wtl tr.umrn td.rain { color: #1d6fd1; font-weight: 700; }
   .wtl-wrap { overflow-x: auto; margin-top: 3px; }
   .wtl { border-collapse: collapse; width: 100%; min-width: 300px; table-layout: fixed; text-align: center; font-variant-numeric: tabular-nums; }
   .wtl th { font-size: 11px; font-weight: 600; color: var(--sub); padding: 2px 0; line-height: 1.2; vertical-align: bottom; }
@@ -804,6 +813,11 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   const umtOpen = new Set(); // 開いている港（3分ごとの描き直しでも開いたまま）
   const UMT_DIR16 = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'];
   const umtUrl = parts => ['https:', '', 'www.umitenki.jp'].concat(parts).join('/'); // 「//」は書かずに組み立てる（GAS が消してしまうため）
+  // 天気のアイコンは海天気.jp の画像。読み込めないとき（電波がないなど）は絵文字にする
+  const UMT_ICON_NAMES = { kaisei: '快晴', harema: '晴れ', haremakumori: '晴れ時々曇り', kumori: '曇り', kumoriame: '曇り時々雨', kosame: '小雨', ame: '雨' };
+  const UMT_ICON_EMOJI = { kaisei: '☀', harema: '☀', haremakumori: '🌤', kumori: '☁', kumoriame: '🌦', kosame: '🌦', ame: '☔' };
+  const umtIcon = name => name ? `<img class="umic" src="${esc(umtUrl(['assets', 'imgs', 'weather_icon', name + '.png']))}" alt="" title="${esc(UMT_ICON_NAMES[name] || '')}"`
+    + ` onerror="this.outerHTML='${UMT_ICON_EMOJI[name] || ''}'">` : '';
   // 風・波の向き（吹いてくる方角）→ 矢印は吹いていく向き
   const umtArrow = dir => {
     const i = UMT_DIR16.indexOf(dir);
@@ -826,7 +840,8 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     return ` <button type="button" class="umtb" data-umtport="${esc(port)}">海天気${umtArrow(h.wdir)}${h.wind != null ? esc(h.wind.toFixed(1)) + '<small>m</small>' : ''} ${umtOpen.has(port) ? '▴' : '▾'}</button>`;
   };
   // 開いたときの中身：上の段に時刻、下の段に風向きの矢印と風速（1時間ごと・24時間分。横にずらして見る）
-  const umtPanel = port => {
+  // full：☰「天気・風」の画面用。風の上に天気（アイコン）・気温・降水量の段も出す
+  const umtStrip = (port, full) => {
     const rows = umtRows(port);
     const pt = currentUmt[port];
     if (!rows.length || !pt) return '';
@@ -847,13 +862,34 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       return `<td class="${cls}" title="${esc(c.h.wdir)}">${arrow}<b>${w != null ? esc(w.toFixed(1)) : '-'}</b></td>`;
     }).join('');
     const got = pt.fetchedMs ? new Date(pt.fetchedMs) : null;
-    const gotText = got ? `${got.getHours()}:${String(got.getMinutes()).padStart(2, '0')} 取得` : '';
-    return `<div class="umt" data-for="${esc(port)}"${umtOpen.has(port) ? '' : ' hidden'}>`
-      + `<div class="umcap"><span>風向・風速の予想（1時間ごと・m/s）${esc(gotText)}</span>`
-      + `<a href="${esc(umtUrl(['point', pt.id, '1hour']))}" target="_blank" rel="noopener">海天気.jpで見る ↗</a></div>`
-      + `<div class="wtl-wrap"><table class="wtl wide"><tr>${head}</tr><tr>${body}</tr></table></div>`
-      + `<div class="umnote">出典：海天気.jp（株式会社ライズシステム）。矢印は風が吹いていく向き。12m/s以上＝黄、20m/s以上＝赤。</div></div>`;
+    const gotText = got ? `${got.getHours()}:${String(got.getMinutes()).padStart(2, '0')}取得` : '';
+    const extra = !full ? '' :
+        `<tr class="umwx">${list.map((c, i) => `<td class="${i === 0 ? 'now' : ''}">${umtIcon(c.h.icon)}</td>`).join('')}</tr>`
+      + `<tr class="umtp">${list.map((c, i) => `<td class="${i === 0 ? 'now' : ''}">${c.h.temp != null ? esc(Math.round(c.h.temp)) + '°' : '-'}</td>`).join('')}</tr>`
+      + `<tr class="umrn">${list.map((c, i) => `<td class="${(i === 0 ? 'now' : '') + (c.h.rain > 0 ? ' rain' : '')}">${c.h.rain > 0 ? esc(c.h.rain) : '0'}</td>`).join('')}</tr>`;
+    return `<div class="umcap"><span>1時間ごとの予想${full ? '（天気・気温℃・降水mm・風m/s）' : '（m/s）'}${esc(gotText)}</span>`
+      + `<a href="${esc(umtUrl(['point', pt.id, '1hour']))}" target="_blank" rel="noopener">海天気.jp ↗</a></div>`
+      + `<div class="wtl-wrap"><table class="wtl wide"><tr>${head}</tr>${extra}<tr>${body}</tr></table></div>`;
   };
+  const UMT_NOTE = '出典：海天気.jp（株式会社ライズシステム）。矢印は風が吹いていく向き。12m/s以上＝黄、20m/s以上＝赤。';
+  const umtPanel = port => {
+    const strip = umtStrip(port);
+    if (!strip) return '';
+    return `<div class="umt" data-for="${esc(port)}"${umtOpen.has(port) ? '' : ' hidden'}>${strip}<div class="umnote">${UMT_NOTE}</div></div>`;
+  };
+  // ☰「風」：3港の今の風（アメダス）・警報注意報・海天気.jp の24時間の予想をまとめて
+  const WIND_MENU_PORTS = ['東播磨', '姫路', '水島'];
+  function windMenuHtml() {
+    const parts = WIND_MENU_PORTS.map(port => {
+      const w = currentWinds[port], o = currentWindObs[port];
+      const warn = w ? `<span class="wind ${w.level === 'warning' ? 'warning' : 'advisory'}" style="margin-left:6px">💨 ${esc(w.name)}</span>` : '';
+      const now = o ? `<div class="wmnow">今の風：${esc(o.station)} ${esc(o.time)}　${o.dirName ? esc(o.dirName) + 'の風 ' : ''}<b>${esc(o.speed.toFixed(1))}m/s</b></div>` : '';
+      const strip = umtStrip(port, true);
+      return `<div class="tku wmport"><div class="wmhead">${esc(port)}${warn}</div>${now}`
+        + (strip ? `<div class="umt">${strip}</div>` : '<div class="wmnow">海天気.jp の予想を取得できませんでした</div>') + `</div>`;
+    }).join('');
+    return parts + `<p class="mnote">${UMT_NOTE}降水量は1時間あたりのmm。今の風は気象庁のアメダス（加古川・姫路・倉敷）。</p>`;
+  }
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button.umtb');
     if (!b) return;
@@ -877,7 +913,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     // 風の予想（3時間ごと）は出さない（実況だけ）
     if (!lines.length) return '';
     return `<div class="winddetail" data-for="${esc(port)}" hidden>${lines.map(l => `<div>${l}</div>`).join('')}`
-      + `<div class="wd-note">気象庁の警報・注意報（${esc({ '東播磨': '加古川市', '姫路': '姫路市', '飾磨': '姫路市', '水島': '倉敷市' }[port] || port)}）とアメダスから。${(currentWindTimeline[port] || {}).src === 'jma'
+      + `<div class="wd-note">気象庁の警報・注意報（${esc({ '東播磨': '加古川市', '姫路': '姫路市', '飾磨': '姫路市', '水島': '倉敷市' }[port] || port)}）とアメダスから。${umtRows(port).length ? '予想は海天気.jp（株式会社ライズシステム）' : (currentWindTimeline[port] || {}).src === 'jma'
         ? `予想は気象庁の時系列（陸上の最大風速）。Open-Meteo を取得できなかったため（${esc(currentWindTimeline[port].err || '')}）`
         : (currentWindTimeline[port] ? '予想は Weather data by Open-Meteo.com（気象庁MSM）' : '予想を取得できませんでした')}</div></div>`;
   };
@@ -906,14 +942,26 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   // 今の風（実況）と、これからの風の予想（3時間ごと）：上の段に時刻、下の段に風向きの矢印と平均風速
   //   陸上の観測なので、強風注意報(12m/s)以上＝黄、暴風警報(20m/s)以上＝赤
   const windHistoryHtml = port => {
-    // 左から：今の風（アメダスの実況）→ これからの予想（港の沖の地点の平均風速・Open-Meteo の気象庁MSM・3時間ごと：0時・3時・6時…）
-    //   今より前の時間帯の予想は出さない。合わせて 8 マス
+    // 左から：今の風（アメダスの実況）→ これからの予想（海天気.jp・3時間ごと：0時・3時・6時…）
+    //   海天気.jp が取れていないときは、前と同じ Open-Meteo（気象庁MSM）の予想。今より前の時間帯の予想は出さない。合わせて 8 マス
     const o = currentWindObs[port];
     const t = currentWindTimeline[port];
     const nowMs = Date.now();
-    const future = ((t && t.slots) || []).filter(sl => new Date(sl.at.replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2})$/, '$1/$2/$3 $4:00')).getTime() > nowMs);
+    const nowD = new Date(nowMs);
+    const umFuture = [];
+    umtRows(port).forEach(({ day, hours }) => hours.forEach(h => {
+      const ms = new Date(`${day.date.replace(/-/g, '/')} ${h.h}:00`).getTime();
+      if (h.h % 3 === 0 && ms > nowMs) {
+        const i16 = UMT_DIR16.indexOf(h.wdir);
+        umFuture.push({ label: h.h + '時', day: day.date.slice(5, 10), deg: i16 < 0 ? null : i16 * 22.5, speed: h.wind });
+      }
+    }));
+    const useUm = umFuture.length > 0;
+    const future = useUm ? umFuture
+      : ((t && t.slots) || []).filter(sl => new Date(sl.at.replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2})$/, '$1/$2/$3 $4:00')).getTime() > nowMs)
+          .map(sl => ({ label: Number(sl.at.slice(11, 13)) + '時', day: sl.at.slice(5, 10), deg: sl.deg != null ? sl.deg : DIR8[sl.dir], speed: sl.speed }));
     const cells = (o ? [{ now: true, label: o.time, dir: o.dir, speed: o.speed, land: true }] : [])
-      .concat(future.map(sl => ({ label: Number(sl.at.slice(11, 13)) + '時', day: sl.at.slice(5, 10), deg: sl.deg != null ? sl.deg : DIR8[sl.dir], speed: sl.speed })))
+      .concat(future)
       .slice(0, 8);
     if (!cells.length) return '';
     const today = new Date(); const todayKey = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -933,7 +981,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       const sp = c.speed == null ? '-' : Number(c.speed).toFixed(1);
       return `<td class="${cls}">${arrow}<b>${sp}</b></td>`;
     }).join('');
-    return `<div class="wtl-cap">今の風（${o ? esc(o.station) : ''}）とこれからの予想（${t && t.src === 'jma' ? '気象庁・陸上の最大風速' : '港の沖・平均風速'} m/s・3時間ごと）</div>`
+    return `<div class="wtl-cap">今の風（${o ? esc(o.station) : ''}）とこれからの予想（${useUm ? '海天気.jp' : t && t.src === 'jma' ? '気象庁・陸上の最大風速' : '港の沖・平均風速'} m/s・3時間ごと）</div>`
       + `<div class="wtl-wrap hist"><table class="wtl"><tr>${head}</tr><tr>${body}</tr></table></div>`;
   };
   document.addEventListener('click', e => {
@@ -1543,6 +1591,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   const TELEGRAM_URL = ['https:', '', 't.me', 'Himeji_ship_bot'].join('/');
   const MENU_ITEMS = [
     { key: 'tide', icon: '🌊', title: '潮位（宇野・水島・丸亀・坂出）', page: '潮位' },
+    { key: 'wind', icon: '🌤', title: '天気・風（東播磨・姫路・水島）', page: '天気・風' },
     { key: 'stay', icon: '⚓', title: '在港・沖待ちの船（播磨）', page: '在港・沖待ち' },
     { key: 'kaikyoku', icon: '🕒', title: '開局時間（目安表）', page: '開局時間' },
     { key: 'usage', icon: '📶', title: '更新の状況', page: '更新の状況' },
@@ -1701,6 +1750,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       : menuView === 'tide' ? tideHtml(d.tide)
       : menuView === 'kaikyoku' ? kaikyokuHtml()
       : menuView === 'usage' ? usageHtml(d.usage)
+      : menuView === 'wind' ? windMenuHtml()
       : `<div class="mlist mmenu">${MENU_ITEMS.filter(x => x.link !== '').map(x => {
           const inner = `<span class="mic">${x.icon}</span><span class="mi"><span class="mn">${esc(x.title)}</span>`
             + `<span class="ms">${esc(menuSummary(x.key, d))}</span></span><span class="mch">${x.link ? '↗' : '›'}</span>`;
@@ -1728,6 +1778,14 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       return `今日 ${u.min}分／${u.limitMin}分・${u.interval}分ごと` + (u.slowed ? '（安全装置で間隔をあけ中）' : u.night ? '（夜）' : '') + jg;
     }
     if (key === 'telegram') return '通知のトークを開く';
+    if (key === 'wind') {
+      const list = WIND_MENU_PORTS.map(port => {
+        const r = umtRows(port);
+        const h = r.length ? r[0].hours[0] : null;
+        return h && h.wind != null ? `${port} ${UMT_ICON_NAMES[h.icon] ? UMT_ICON_NAMES[h.icon] + ' ' : ''}${h.temp != null ? Math.round(h.temp) + '℃ ' : ''}${h.wdir} ${h.wind.toFixed(1)}m` : '';
+      }).filter(Boolean);
+      return list.length ? list.join('・') : '取得できませんでした';
+    }
     if (key === 'tide') {
       const t = d.tide;
       if (!t || !t.stations) return '取得できませんでした';
