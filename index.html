@@ -290,6 +290,15 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   .winddetail { padding: 10px 14px; font-size: 13px; line-height: 1.6; background: var(--bg); border-bottom: 1px solid var(--line); }
   .winddetail .wd-time { color: var(--sub); font-size: 12px; margin-left: 6px; }
   .wtl-cap { margin-top: 6px; font-size: 11px; color: var(--sub); }
+  /* 海天気.jp の 1 時間ごとの予報（港の見出しの札を押すと開く） */
+  button.umtb { font-family: inherit; font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 8px;
+    vertical-align: 2px; background: var(--card); color: var(--text); display: inline-flex; align-items: center; line-height: 1.4; cursor: pointer; }
+  button.umtb .arr { display: inline-block; margin: 0 1px 0 5px; color: var(--accent); }
+  button.umtb small { font-size: 10px; font-weight: 600; }
+  .umt { border-bottom: 1px solid var(--line); background: var(--bg); padding: 6px 10px 8px; }
+  .umt .umcap { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--sub); margin-bottom: 4px; }
+  .umt .umcap a { color: var(--accent); font-weight: 700; text-decoration: none; }
+  .umt .umnote { font-size: 11px; color: var(--sub); margin-top: 4px; }
   .wtl-wrap { overflow-x: auto; margin-top: 3px; }
   .wtl { border-collapse: collapse; width: 100%; min-width: 300px; table-layout: fixed; text-align: center; font-variant-numeric: tabular-nums; }
   .wtl th { font-size: 11px; font-weight: 600; color: var(--sub); padding: 2px 0; line-height: 1.2; vertical-align: bottom; }
@@ -789,6 +798,72 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     const t = useTomorrow ? sun.tomorrow : sun;
     return html.replace(/<\/div>$/, `<span class="sun">☀ ${esc(t.rise)}　🌙 ${esc(t.set)}</span></div>`);
   };
+  // ---- 海天気.jp の 1 時間ごとの予報（運営会社の許可を得て表示。出典とリンクを出す）
+  //   港の見出しに「天気のアイコン・気温・風」の札。押すと下に 1 時間ごとの表（天気・気温・降水量・風・波・潮位）
+  let currentUmt = {};
+  const umtOpen = new Set(); // 開いている港（3分ごとの描き直しでも開いたまま）
+  const UMT_DIR16 = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'];
+  const umtUrl = parts => ['https:', '', 'www.umitenki.jp'].concat(parts).join('/'); // 「//」は書かずに組み立てる（GAS が消してしまうため）
+  // 風・波の向き（吹いてくる方角）→ 矢印は吹いていく向き
+  const umtArrow = dir => {
+    const i = UMT_DIR16.indexOf(dir);
+    return i < 0 ? '' : `<span class="arr" style="transform:rotate(${i * 22.5 + 180}deg)" title="${esc(dir)}">↑</span>`;
+  };
+  // 今の時刻より前の行は出さない（予報は最大10分前に取ったもの）
+  const umtRows = port => {
+    const pt = currentUmt[port];
+    if (!pt || !pt.days) return [];
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return pt.days.filter(d => d.date >= todayKey).map(d => ({
+      day: d, hours: d.hours.filter(h => d.date > todayKey || h.h >= now.getHours())
+    })).filter(x => x.hours.length);
+  };
+  const umtBadge = port => {
+    const rows = umtRows(port);
+    if (!rows.length) return '';
+    const h = rows[0].hours[0];
+    return ` <button type="button" class="umtb" data-umtport="${esc(port)}">海天気${umtArrow(h.wdir)}${h.wind != null ? esc(h.wind.toFixed(1)) + '<small>m</small>' : ''} ${umtOpen.has(port) ? '▴' : '▾'}</button>`;
+  };
+  // 開いたときの中身：上の段に時刻、下の段に風向きの矢印と風速（1時間ごと・24時間分。横にずらして見る）
+  const umtPanel = port => {
+    const rows = umtRows(port);
+    const pt = currentUmt[port];
+    if (!rows.length || !pt) return '';
+    const cells = [];
+    rows.forEach(({ day, hours }) => hours.forEach(h => cells.push({ date: day.date, h: h })));
+    const list = cells.slice(0, 24);
+    let prev = '';
+    const head = list.map((c, i) => {
+      const mark = c.date !== prev && i > 0 ? `<small>${Number(c.date.slice(5, 7))}/${Number(c.date.slice(8, 10))}</small>` : (i === 0 ? '<small>今</small>' : '');
+      prev = c.date;
+      return `<th class="${i === 0 ? 'now' : ''}">${mark}${c.h.h}時</th>`;
+    }).join('');
+    const body = list.map((c, i) => {
+      const w = c.h.wind;
+      const cls = (w >= 20 ? ' red' : w >= 12 ? ' yel' : '') + (i === 0 ? ' now' : '');
+      const i16 = UMT_DIR16.indexOf(c.h.wdir);
+      const arrow = i16 < 0 ? '' : `<span class="arr" style="transform:rotate(${i16 * 22.5 + 180}deg)">↑</span>`;
+      return `<td class="${cls}" title="${esc(c.h.wdir)}">${arrow}<b>${w != null ? esc(w.toFixed(1)) : '-'}</b></td>`;
+    }).join('');
+    const got = pt.fetchedMs ? new Date(pt.fetchedMs) : null;
+    const gotText = got ? `${got.getHours()}:${String(got.getMinutes()).padStart(2, '0')} 取得` : '';
+    return `<div class="umt" data-for="${esc(port)}"${umtOpen.has(port) ? '' : ' hidden'}>`
+      + `<div class="umcap"><span>風向・風速の予想（1時間ごと・m/s）${esc(gotText)}</span>`
+      + `<a href="${esc(umtUrl(['point', pt.id, '1hour']))}" target="_blank" rel="noopener">海天気.jpで見る ↗</a></div>`
+      + `<div class="wtl-wrap"><table class="wtl wide"><tr>${head}</tr><tr>${body}</tr></table></div>`
+      + `<div class="umnote">出典：海天気.jp（株式会社ライズシステム）。矢印は風が吹いていく向き。12m/s以上＝黄、20m/s以上＝赤。</div></div>`;
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button.umtb');
+    if (!b) return;
+    const port = b.dataset.umtport;
+    const box = b.closest('.port') && b.closest('.port').querySelector(`.umt[data-for="${port}"]`);
+    if (!box) return;
+    box.hidden = !box.hidden;
+    if (box.hidden) umtOpen.delete(port); else umtOpen.add(port);
+    b.innerHTML = b.innerHTML.replace(/[▾▴]$/, box.hidden ? '▾' : '▴');
+  });
   // 札を押したときに出す中身：気象庁の見出し文・発表時刻・今の風
   const windDetail = port => {
     if (NO_WEATHER_PORTS.includes(port)) return '';
@@ -983,7 +1058,8 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       count += sum(p.days);
       const body = p.days.length === 0 ? '<div class="empty">予定なし</div>' : p.days.map(d => dayGroup(d, p.days,
         dayHeadSun(d, p.port, p.days) + d.ships.map(s => {
-          const badges = (s.sizeClass ? ` <span class="badge bsize">${esc(s.sizeClass)}</span>` : '')
+          const badges = (s.gasKind ? ` <span class="kind ${s.gasKind === 'LNG' ? 'lng' : 'lpg'}">${esc(s.gasKind)}</span>` : '')  // ガスタンカーの札：東播磨 LPG、姫路 LNG
+                       + (s.sizeClass ? ` <span class="badge bsize">${esc(s.sizeClass)}</span>` : '')
                        + (s.mark3T ? ' <span class="badge b3t">3T</span>' : '')
                        + (s.mark1T ? ' <span class="badge b1t">1T</span>' : '');
           const akashi = (s.kind === 'in' || s.kept)  // kept：出港予定待ちで残している船（入ってきたときの表示）
@@ -1004,7 +1080,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
                + `<div class="row2" style="margin:6px 0 0"><span>${info}</span></div>${chgLines(s)}</div>`;
         }).join(''))
       ).join('');
-      return `<div class="port"><h2>${p.emoji} ${esc(p.port)}${windBadge(p.port)}</h2>${windDetail(p.port)}${body}</div>`;
+      return `<div class="port"><h2>${p.emoji} ${esc(p.port)}${windBadge(p.port)}${umtBadge(p.port)}</h2>${windDetail(p.port)}${umtPanel(p.port)}${body}</div>`;
     }).join('');
     // 曳航船（そのタブの港の分だけ。入港・出港時間は出さない）
     const towBody = tows.length === 0 ? '<div class="empty">予定なし</div>' : tows.map(d => dayGroup(d, tows,
@@ -1026,7 +1102,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     document.getElementById('p-' + key).innerHTML = html
       + esHtml
       + `<div class="port"><h2>⛓ 曳航船</h2>${towBody}</div>`
-      + `<p class="note">強風注意報（黄）・暴風警報（赤）が出ている港と、風速が20m/s以上の港（赤）は、札の中に今の風も出す（気象庁アメダス：東播磨は明石、姫路は姫路、水島は倉敷。飾磨は出さない。矢印は風が吹いていく向き）。明石＝明石海峡航路に入る予定時刻。備讃＝備讃瀬戸東航路の地蔵埼の予定時刻（明石を通らず西から来て西へ出る船）。入港はガスタンカー（＋${hm(st.gasArriveAddMin)}）と自動車船（＋${hm(st.carArriveAddMin)}）と姫路向けタンカー（5万GT未満・＋${hm(st.tankerArriveAddMin != null ? st.tankerArriveAddMin : 120)}。日没後に着く場合は「明日？」。着桟はおよそ24時間なので、出港予定が出たら入港日＝出港日−1日。入港日の日の出までは「入港」の札のまま）だけ計算し、30分単位の近い時刻に丸め、明石を通った日の日没後に着く場合は翌日扱い（赤字）。`
+      + `<p class="note">強風注意報（黄）・暴風警報（赤）が出ている港と、風速が20m/s以上の港（赤）は、札の中に今の風も出す（気象庁アメダス：東播磨は明石、姫路は姫路、水島は倉敷。飾磨は出さない。矢印は風が吹いていく向き）。明石＝明石海峡航路に入る予定時刻。備讃＝備讃瀬戸東航路の地蔵埼の予定時刻（明石を通らず西から来て西へ出る船）。入港はガスタンカー（東播磨は「LPG」、姫路は「LNG」の札。＋${hm(st.gasArriveAddMin)}）と自動車船（＋${hm(st.carArriveAddMin)}）と姫路向けタンカー（5万GT未満・＋${hm(st.tankerArriveAddMin != null ? st.tankerArriveAddMin : 120)}。日没後に着く場合は「明日？」。着桟はおよそ24時間なので、出港予定が出たら入港日＝出港日−1日。入港日の日の出までは「入港」の札のまま）だけ計算し、30分単位の近い時刻に丸め、明石を通った日の日没後に着く場合は翌日扱い（赤字）。`
       + `出港＝明石−${hm(st.harimaDepartMinusMin)}（自動車船 −${hm(st.harimaCarDepartMinusMin)}、W岸 −${hm(st.harimaWDepartMinusMin || 120)}）。明石を通らず西へ出る船は、備讃瀬戸東航路に地蔵埼から入る時刻−${hm(st.harimaBisanMinusMin)}（「西行」の印）。「在港」は入港済みの船（明石＋${hm(st.harimaAkashiStayMin)}、西からは備讃＋${hm(st.harimaBisanStayMin)}を過ぎたら）。出港予定がまだ出ていない入港済みの船は、入港から7日間「在港・出港 未定」で本日の欄に残す。「沖待ち」は入港済みで出港予定がまだない船。「西から」は備讃瀬戸を通って西から来る（来た）船（入港時間の計算はしない）。⚙で変更可。</p>`;
     document.getElementById('c-' + key).textContent = count;
   }
@@ -1226,7 +1302,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     KK_REG.length = 0; // 開局時間の計算用に覚えている船をリセット
     const body = lpg.length ? shipRows(lpg) : '<div class="empty">予定なし</div>';
     document.getElementById('p-lpg').innerHTML =
-        `<div class="port"><h2>⚓ 水島${windBadge('水島')}</h2>${windDetail('水島')}${body}</div>`
+        `<div class="port"><h2>⚓ 水島${windBadge('水島')}${umtBadge('水島')}</h2>${windDetail('水島')}${umtPanel('水島')}${body}</div>`
       + `<p class="note">MB1・MB2：ガスタンカー（LPG・総トン数4万〜6万）とタンカー。それ以外のガスタンカーはLNGの札。MA5・MA6：タンカー・ガスタンカー。MPG・ASE：ばら積み船・貨物船。直島：船の種類を問わず全部。岸壁が1つなので出し入れで判断し、前の船がまだ出ていない（出港予定がない、または入港より2:00以上後）ときは「沖待ち」（入港＝前の船の出港の時刻）。沖待ちの船は岸壁に入るまで出し続ける（入港＝備讃＋${hm(st.naoArriveAddMin != null ? st.naoArriveAddMin : 100)}、出港＝備讃−${hm(st.naoDepartMinusMin != null ? st.naoDepartMinusMin : 70)}。ポートラジオは使わない）。タンカー・ガスタンカーは船名を押すとGoogleで「船名 vessel」を検索して、船の種類（Type）を確認できます。何泊もする船は、入港する日と出港する日の両方に出す（出港する日の欄には入港日を出す。LPGは泊数も）。同じ日・同じ岸壁で出港と入港があるときは「出入れ」にまとめる。入港が「在港」の船は入港済みで入港日の記録がない船。入港＝備讃の時刻＋${hm(st.mizArriveAddMin)}。出港はみずしまポートラジオの出港時刻（「PR」の印）を使い、ポートラジオに載っていないときと、ポートラジオの時刻が出たあとに備讃の出港予定が${hm(st.mizRadioDiffMin != null ? st.mizRadioDiffMin : 60)}以上変わったときは、備讃の時刻−${hm(st.mizDepartMinusMin)}（⚙で変更可）。右の記号は入る岸壁。<br>出港時刻の情報提供：みずしまポートラジオ</p>`;
     // 件数は船の数（何泊もする船は入港の日と出港の日の2か所に出るので、重ねて数えない）
     // 水島タブが見えていないときは幅が測れないので、タブを開いたときにも合わせる（showTab）
@@ -1287,6 +1363,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     currentSunMiz = data.sunMiz || null;
     currentWindTimeline = data.windTimeline || {};
     currentWindHistory = data.windHistory || {};
+    currentUmt = data.umitenki || {};
     berthOptions = data.berthOptions || {};
     // タブごとに描く。1つのタブでエラーが出ても、ほかのタブと読み込みは止めない（エラーは上に出す）
     currentEscorts = data.escorts || [];
