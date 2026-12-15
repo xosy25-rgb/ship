@@ -290,24 +290,10 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   .winddetail { padding: 10px 14px; font-size: 13px; line-height: 1.6; background: var(--bg); border-bottom: 1px solid var(--line); }
   .winddetail .wd-time { color: var(--sub); font-size: 12px; margin-left: 6px; }
   .wtl-cap { margin-top: 6px; font-size: 11px; color: var(--sub); }
-  /* 海天気.jp の 1 時間ごとの予報（港の見出しの札を押すと開く） */
-  button.umtb { font-family: inherit; font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 8px;
-    vertical-align: 2px; background: var(--card); color: var(--text); display: inline-flex; align-items: center; line-height: 1.4; cursor: pointer; }
-  button.umtb .arr { display: inline-block; margin: 0 1px 0 5px; color: var(--accent); }
-  button.umtb small { font-size: 10px; font-weight: 600; }
-  .umt { border-bottom: 1px solid var(--line); background: var(--bg); padding: 6px 10px 8px; }
-  .umt .umcap { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--sub); margin-bottom: 4px; }
-  .umt .umcap a { color: var(--accent); font-weight: 700; text-decoration: none; white-space: nowrap; margin-left: 8px; }
-  .umt .umnote { font-size: 11px; color: var(--sub); margin-top: 4px; }
   .wmport .wmhead { font-size: 16px; font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; }
   .wmport .wmnow { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
   .wmport .wmnow b { color: var(--text); }
-  .wmport .umt { background: transparent; border: 0; padding: 0; }
-  .wtl tr.umwx td { padding: 3px 0 0; border-top: 0; }
-  .wtl tr.umwx img.umic { width: 26px; height: 26px; vertical-align: middle; }
-  .wtl tr.umtp td, .wtl tr.umrn td { border-top: 0; padding: 1px 0; font-size: 12px; }
-  .wtl tr.umrn td { color: var(--sub); font-size: 11px; }
-  .wtl tr.umrn td.rain { color: #1d6fd1; font-weight: 700; }
+  .wmport .wmlink { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--accent); text-decoration: none; }
   .wtl-wrap { overflow-x: auto; margin-top: 3px; }
   .wtl { border-collapse: collapse; width: 100%; min-width: 300px; table-layout: fixed; text-align: center; font-variant-numeric: tabular-nums; }
   .wtl th { font-size: 11px; font-weight: 600; color: var(--sub); padding: 2px 0; line-height: 1.2; vertical-align: bottom; }
@@ -807,99 +793,19 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     const t = useTomorrow ? sun.tomorrow : sun;
     return html.replace(/<\/div>$/, `<span class="sun">☀ ${esc(t.rise)}　🌙 ${esc(t.set)}</span></div>`);
   };
-  // ---- 海天気.jp の 1 時間ごとの予報（運営会社の許可を得て表示。出典とリンクを出す）
-  //   港の見出しに「天気のアイコン・気温・風」の札。押すと下に 1 時間ごとの表（天気・気温・降水量・風・波・潮位）
-  let currentUmt = {};
-  const umtOpen = new Set(); // 開いている港（3分ごとの描き直しでも開いたまま）
-  const UMT_DIR16 = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'];
+  // ---- ☰「風」：3港の警報・注意報、今の風（アメダス）、これからの予想（3時間ごと）と、海天気.jp へのリンク
+  const UMT_POINT_ID = { '東播磨': '2797', '姫路': '2798', '水島': '3355' }; // 海天気.jp の地点番号
   const umtUrl = parts => ['https:', '', 'www.umitenki.jp'].concat(parts).join('/'); // 「//」は書かずに組み立てる（GAS が消してしまうため）
-  // 天気のアイコンは海天気.jp の画像。読み込めないとき（電波がないなど）は絵文字にする
-  const UMT_ICON_NAMES = { kaisei: '快晴', harema: '晴れ', haremakumori: '晴れ時々曇り', kumori: '曇り', kumoriame: '曇り時々雨', kosame: '小雨', ame: '雨' };
-  const UMT_ICON_EMOJI = { kaisei: '☀', harema: '☀', haremakumori: '🌤', kumori: '☁', kumoriame: '🌦', kosame: '🌦', ame: '☔' };
-  const umtIcon = name => name ? `<img class="umic" src="${esc(umtUrl(['assets', 'imgs', 'weather_icon', name + '.png']))}" alt="" title="${esc(UMT_ICON_NAMES[name] || '')}"`
-    + ` onerror="this.outerHTML='${UMT_ICON_EMOJI[name] || ''}'">` : '';
-  // 風・波の向き（吹いてくる方角）→ 矢印は吹いていく向き
-  const umtArrow = dir => {
-    const i = UMT_DIR16.indexOf(dir);
-    return i < 0 ? '' : `<span class="arr" style="transform:rotate(${i * 22.5 + 180}deg)" title="${esc(dir)}">↑</span>`;
-  };
-  // 今の時刻より前の行は出さない（予報は最大10分前に取ったもの）
-  const umtRows = port => {
-    const pt = currentUmt[port];
-    if (!pt || !pt.days) return [];
-    const now = new Date();
-    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return pt.days.filter(d => d.date >= todayKey).map(d => ({
-      day: d, hours: d.hours.filter(h => d.date > todayKey || h.h >= now.getHours())
-    })).filter(x => x.hours.length);
-  };
-  const umtBadge = port => {
-    const rows = umtRows(port);
-    if (!rows.length) return '';
-    const h = rows[0].hours[0];
-    return ` <button type="button" class="umtb" data-umtport="${esc(port)}">海天気${umtArrow(h.wdir)}${h.wind != null ? esc(h.wind.toFixed(1)) + '<small>m</small>' : ''} ${umtOpen.has(port) ? '▴' : '▾'}</button>`;
-  };
-  // 開いたときの中身：上の段に時刻、下の段に風向きの矢印と風速（1時間ごと・24時間分。横にずらして見る）
-  // full：☰「天気・風」の画面用。風の上に天気（アイコン）・気温・降水量の段も出す
-  const umtStrip = (port, full) => {
-    const rows = umtRows(port);
-    const pt = currentUmt[port];
-    if (!rows.length || !pt) return '';
-    const cells = [];
-    rows.forEach(({ day, hours }) => hours.forEach(h => cells.push({ date: day.date, h: h })));
-    const list = cells.slice(0, 24);
-    let prev = '';
-    const head = list.map((c, i) => {
-      const mark = c.date !== prev && i > 0 ? `<small>${Number(c.date.slice(5, 7))}/${Number(c.date.slice(8, 10))}</small>` : (i === 0 ? '<small>今</small>' : '');
-      prev = c.date;
-      return `<th class="${i === 0 ? 'now' : ''}">${mark}${c.h.h}時</th>`;
-    }).join('');
-    const body = list.map((c, i) => {
-      const w = c.h.wind;
-      const cls = (w >= 20 ? ' red' : w >= 12 ? ' yel' : '') + (i === 0 ? ' now' : '');
-      const i16 = UMT_DIR16.indexOf(c.h.wdir);
-      const arrow = i16 < 0 ? '' : `<span class="arr" style="transform:rotate(${i16 * 22.5 + 180}deg)">↑</span>`;
-      return `<td class="${cls}" title="${esc(c.h.wdir)}">${arrow}<b>${w != null ? esc(w.toFixed(1)) : '-'}</b></td>`;
-    }).join('');
-    const got = pt.fetchedMs ? new Date(pt.fetchedMs) : null;
-    const gotText = got ? `${got.getHours()}:${String(got.getMinutes()).padStart(2, '0')}取得` : '';
-    const extra = !full ? '' :
-        `<tr class="umwx">${list.map((c, i) => `<td class="${i === 0 ? 'now' : ''}">${umtIcon(c.h.icon)}</td>`).join('')}</tr>`
-      + `<tr class="umtp">${list.map((c, i) => `<td class="${i === 0 ? 'now' : ''}">${c.h.temp != null ? esc(Math.round(c.h.temp)) + '°' : '-'}</td>`).join('')}</tr>`
-      + `<tr class="umrn">${list.map((c, i) => `<td class="${(i === 0 ? 'now' : '') + (c.h.rain > 0 ? ' rain' : '')}">${c.h.rain > 0 ? esc(c.h.rain) : '0'}</td>`).join('')}</tr>`;
-    return `<div class="umcap"><span>1時間ごとの予想${full ? '（天気・気温℃・降水mm・風m/s）' : '（m/s）'}${esc(gotText)}</span>`
-      + `<a href="${esc(umtUrl(['point', pt.id, '1hour']))}" target="_blank" rel="noopener">海天気.jp ↗</a></div>`
-      + `<div class="wtl-wrap"><table class="wtl wide"><tr>${head}</tr>${extra}<tr>${body}</tr></table></div>`;
-  };
-  const UMT_NOTE = '出典：海天気.jp（株式会社ライズシステム）。矢印は風が吹いていく向き。12m/s以上＝黄、20m/s以上＝赤。';
-  const umtPanel = port => {
-    const strip = umtStrip(port);
-    if (!strip) return '';
-    return `<div class="umt" data-for="${esc(port)}"${umtOpen.has(port) ? '' : ' hidden'}>${strip}<div class="umnote">${UMT_NOTE}</div></div>`;
-  };
-  // ☰「風」：3港の今の風（アメダス）・警報注意報・海天気.jp の24時間の予想をまとめて
   const WIND_MENU_PORTS = ['東播磨', '姫路', '水島'];
   function windMenuHtml() {
-    const parts = WIND_MENU_PORTS.map(port => {
+    return WIND_MENU_PORTS.map(port => {
       const w = currentWinds[port], o = currentWindObs[port];
       const warn = w ? `<span class="wind ${w.level === 'warning' ? 'warning' : 'advisory'}" style="margin-left:6px">💨 ${esc(w.name)}</span>` : '';
       const now = o ? `<div class="wmnow">今の風：${esc(o.station)} ${esc(o.time)}　${o.dirName ? esc(o.dirName) + 'の風 ' : ''}<b>${esc(o.speed.toFixed(1))}m/s</b></div>` : '';
-      const strip = umtStrip(port, true);
-      return `<div class="tku wmport"><div class="wmhead">${esc(port)}${warn}</div>${now}`
-        + (strip ? `<div class="umt">${strip}</div>` : '<div class="wmnow">海天気.jp の予想を取得できませんでした</div>') + `</div>`;
-    }).join('');
-    return parts + `<p class="mnote">${UMT_NOTE}降水量は1時間あたりのmm。今の風は気象庁のアメダス（加古川・姫路・倉敷）。</p>`;
+      return `<div class="tku wmport"><div class="wmhead">${esc(port)}${warn}</div>${now}${windHistoryHtml(port)}`
+        + `<a class="wmlink" href="${esc(umtUrl(['point', UMT_POINT_ID[port], '1hour']))}" target="_blank" rel="noopener">海天気.jp で見る ↗</a></div>`;
+    }).join('') + `<p class="mnote">警報・注意報と今の風は気象庁（アメダス：加古川・姫路・倉敷）。予想は Weather data by Open-Meteo.com（気象庁MSM）。「海天気.jp で見る」は海天気.jp の1時間ごとの予報のページを開きます。</p>`;
   }
-  document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('button.umtb');
-    if (!b) return;
-    const port = b.dataset.umtport;
-    const box = b.closest('.port') && b.closest('.port').querySelector(`.umt[data-for="${port}"]`);
-    if (!box) return;
-    box.hidden = !box.hidden;
-    if (box.hidden) umtOpen.delete(port); else umtOpen.add(port);
-    b.innerHTML = b.innerHTML.replace(/[▾▴]$/, box.hidden ? '▾' : '▴');
-  });
   // 札を押したときに出す中身：気象庁の見出し文・発表時刻・今の風
   const windDetail = port => {
     if (NO_WEATHER_PORTS.includes(port)) return '';
@@ -913,7 +819,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     // 風の予想（3時間ごと）は出さない（実況だけ）
     if (!lines.length) return '';
     return `<div class="winddetail" data-for="${esc(port)}" hidden>${lines.map(l => `<div>${l}</div>`).join('')}`
-      + `<div class="wd-note">気象庁の警報・注意報（${esc({ '東播磨': '加古川市', '姫路': '姫路市', '飾磨': '姫路市', '水島': '倉敷市' }[port] || port)}）とアメダスから。${umtRows(port).length ? '予想は海天気.jp（株式会社ライズシステム）' : (currentWindTimeline[port] || {}).src === 'jma'
+      + `<div class="wd-note">気象庁の警報・注意報（${esc({ '東播磨': '加古川市', '姫路': '姫路市', '飾磨': '姫路市', '水島': '倉敷市' }[port] || port)}）とアメダスから。${(currentWindTimeline[port] || {}).src === 'jma'
         ? `予想は気象庁の時系列（陸上の最大風速）。Open-Meteo を取得できなかったため（${esc(currentWindTimeline[port].err || '')}）`
         : (currentWindTimeline[port] ? '予想は Weather data by Open-Meteo.com（気象庁MSM）' : '予想を取得できませんでした')}</div></div>`;
   };
@@ -942,26 +848,14 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   // 今の風（実況）と、これからの風の予想（3時間ごと）：上の段に時刻、下の段に風向きの矢印と平均風速
   //   陸上の観測なので、強風注意報(12m/s)以上＝黄、暴風警報(20m/s)以上＝赤
   const windHistoryHtml = port => {
-    // 左から：今の風（アメダスの実況）→ これからの予想（海天気.jp・3時間ごと：0時・3時・6時…）
-    //   海天気.jp が取れていないときは、前と同じ Open-Meteo（気象庁MSM）の予想。今より前の時間帯の予想は出さない。合わせて 8 マス
+    // 左から：今の風（アメダスの実況）→ これからの予想（港の沖の地点の平均風速・Open-Meteo の気象庁MSM・3時間ごと：0時・3時・6時…）
+    //   今より前の時間帯の予想は出さない。合わせて 8 マス
     const o = currentWindObs[port];
     const t = currentWindTimeline[port];
     const nowMs = Date.now();
-    const nowD = new Date(nowMs);
-    const umFuture = [];
-    umtRows(port).forEach(({ day, hours }) => hours.forEach(h => {
-      const ms = new Date(`${day.date.replace(/-/g, '/')} ${h.h}:00`).getTime();
-      if (h.h % 3 === 0 && ms > nowMs) {
-        const i16 = UMT_DIR16.indexOf(h.wdir);
-        umFuture.push({ label: h.h + '時', day: day.date.slice(5, 10), deg: i16 < 0 ? null : i16 * 22.5, speed: h.wind });
-      }
-    }));
-    const useUm = umFuture.length > 0;
-    const future = useUm ? umFuture
-      : ((t && t.slots) || []).filter(sl => new Date(sl.at.replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2})$/, '$1/$2/$3 $4:00')).getTime() > nowMs)
-          .map(sl => ({ label: Number(sl.at.slice(11, 13)) + '時', day: sl.at.slice(5, 10), deg: sl.deg != null ? sl.deg : DIR8[sl.dir], speed: sl.speed }));
+    const future = ((t && t.slots) || []).filter(sl => new Date(sl.at.replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2})$/, '$1/$2/$3 $4:00')).getTime() > nowMs);
     const cells = (o ? [{ now: true, label: o.time, dir: o.dir, speed: o.speed, land: true }] : [])
-      .concat(future)
+      .concat(future.map(sl => ({ label: Number(sl.at.slice(11, 13)) + '時', day: sl.at.slice(5, 10), deg: sl.deg != null ? sl.deg : DIR8[sl.dir], speed: sl.speed })))
       .slice(0, 8);
     if (!cells.length) return '';
     const today = new Date(); const todayKey = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -981,7 +875,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
       const sp = c.speed == null ? '-' : Number(c.speed).toFixed(1);
       return `<td class="${cls}">${arrow}<b>${sp}</b></td>`;
     }).join('');
-    return `<div class="wtl-cap">今の風（${o ? esc(o.station) : ''}）とこれからの予想（${useUm ? '海天気.jp' : t && t.src === 'jma' ? '気象庁・陸上の最大風速' : '港の沖・平均風速'} m/s・3時間ごと）</div>`
+    return `<div class="wtl-cap">今の風（${o ? esc(o.station) : ''}）とこれからの予想（${t && t.src === 'jma' ? '気象庁・陸上の最大風速' : '港の沖・平均風速'} m/s・3時間ごと）</div>`
       + `<div class="wtl-wrap hist"><table class="wtl"><tr>${head}</tr><tr>${body}</tr></table></div>`;
   };
   document.addEventListener('click', e => {
@@ -1128,7 +1022,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
                + `<div class="row2" style="margin:6px 0 0"><span>${info}</span></div>${chgLines(s)}</div>`;
         }).join(''))
       ).join('');
-      return `<div class="port"><h2>${p.emoji} ${esc(p.port)}${windBadge(p.port)}${umtBadge(p.port)}</h2>${windDetail(p.port)}${umtPanel(p.port)}${body}</div>`;
+      return `<div class="port"><h2>${p.emoji} ${esc(p.port)}${windBadge(p.port)}</h2>${windDetail(p.port)}${body}</div>`;
     }).join('');
     // 曳航船（そのタブの港の分だけ。入港・出港時間は出さない）
     const towBody = tows.length === 0 ? '<div class="empty">予定なし</div>' : tows.map(d => dayGroup(d, tows,
@@ -1350,7 +1244,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     KK_REG.length = 0; // 開局時間の計算用に覚えている船をリセット
     const body = lpg.length ? shipRows(lpg) : '<div class="empty">予定なし</div>';
     document.getElementById('p-lpg').innerHTML =
-        `<div class="port"><h2>⚓ 水島${windBadge('水島')}${umtBadge('水島')}</h2>${windDetail('水島')}${umtPanel('水島')}${body}</div>`
+        `<div class="port"><h2>⚓ 水島${windBadge('水島')}</h2>${windDetail('水島')}${body}</div>`
       + `<p class="note">MB1・MB2：ガスタンカー（LPG・総トン数4万〜6万）とタンカー。それ以外のガスタンカーはLNGの札。MA5・MA6：タンカー・ガスタンカー。MPG・ASE：ばら積み船・貨物船。直島：船の種類を問わず全部。岸壁が1つなので出し入れで判断し、前の船がまだ出ていない（出港予定がない、または入港より2:00以上後）ときは「沖待ち」（入港＝前の船の出港の時刻）。沖待ちの船は岸壁に入るまで出し続ける（入港＝備讃＋${hm(st.naoArriveAddMin != null ? st.naoArriveAddMin : 100)}、出港＝備讃−${hm(st.naoDepartMinusMin != null ? st.naoDepartMinusMin : 70)}。ポートラジオは使わない）。タンカー・ガスタンカーは船名を押すとGoogleで「船名 vessel」を検索して、船の種類（Type）を確認できます。何泊もする船は、入港する日と出港する日の両方に出す（出港する日の欄には入港日を出す。LPGは泊数も）。同じ日・同じ岸壁で出港と入港があるときは「出入れ」にまとめる。入港が「在港」の船は入港済みで入港日の記録がない船。入港＝備讃の時刻＋${hm(st.mizArriveAddMin)}。出港はみずしまポートラジオの出港時刻（「PR」の印）を使い、ポートラジオに載っていないときと、ポートラジオの時刻が出たあとに備讃の出港予定が${hm(st.mizRadioDiffMin != null ? st.mizRadioDiffMin : 60)}以上変わったときは、備讃の時刻−${hm(st.mizDepartMinusMin)}（⚙で変更可）。右の記号は入る岸壁。<br>出港時刻の情報提供：みずしまポートラジオ</p>`;
     // 件数は船の数（何泊もする船は入港の日と出港の日の2か所に出るので、重ねて数えない）
     // 水島タブが見えていないときは幅が測れないので、タブを開いたときにも合わせる（showTab）
@@ -1411,7 +1305,6 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     currentSunMiz = data.sunMiz || null;
     currentWindTimeline = data.windTimeline || {};
     currentWindHistory = data.windHistory || {};
-    currentUmt = data.umitenki || {};
     berthOptions = data.berthOptions || {};
     // タブごとに描く。1つのタブでエラーが出ても、ほかのタブと読み込みは止めない（エラーは上に出す）
     currentEscorts = data.escorts || [];
@@ -1591,7 +1484,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   const TELEGRAM_URL = ['https:', '', 't.me', 'Himeji_ship_bot'].join('/');
   const MENU_ITEMS = [
     { key: 'tide', icon: '🌊', title: '潮位（宇野・水島・丸亀・坂出）', page: '潮位' },
-    { key: 'wind', icon: '🌤', title: '天気・風（東播磨・姫路・水島）', page: '天気・風' },
+    { key: 'wind', icon: '💨', title: '風（東播磨・姫路・水島）', page: '風' },
     { key: 'stay', icon: '⚓', title: '在港・沖待ちの船（播磨）', page: '在港・沖待ち' },
     { key: 'kaikyoku', icon: '🕒', title: '開局時間（目安表）', page: '開局時間' },
     { key: 'usage', icon: '📶', title: '更新の状況', page: '更新の状況' },
@@ -1780,11 +1673,10 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     if (key === 'telegram') return '通知のトークを開く';
     if (key === 'wind') {
       const list = WIND_MENU_PORTS.map(port => {
-        const r = umtRows(port);
-        const h = r.length ? r[0].hours[0] : null;
-        return h && h.wind != null ? `${port} ${UMT_ICON_NAMES[h.icon] ? UMT_ICON_NAMES[h.icon] + ' ' : ''}${h.temp != null ? Math.round(h.temp) + '℃ ' : ''}${h.wdir} ${h.wind.toFixed(1)}m` : '';
+        const o = currentWindObs[port];
+        return o ? `${port} ${o.dirName || ''} ${o.speed.toFixed(1)}m` : '';
       }).filter(Boolean);
-      return list.length ? list.join('・') : '取得できませんでした';
+      return (list.length ? list.join('・') : '今の風を取得できませんでした') + '・海天気.jp へのリンク';
     }
     if (key === 'tide') {
       const t = d.tide;
