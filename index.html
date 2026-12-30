@@ -953,6 +953,16 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
   // 播磨は 2 つのタブに分ける：東播磨タブ、姫路タブ（姫路と飾磨）
   const HARIMA_TABS = { hh: ['東播磨'], hm: ['姫路', '飾磨'] };
   // 姫路タブ：飾磨の船は姫路の欄にまとめて、船名の左に「飾磨」の札を付ける（日ごとに時刻順）
+  // 「MM/DD」の日付を並べる順番（年をまたいでも 12/31 → 01/01 の順になるように、今日から半年以上前なら翌年とみなす）
+  function dayOrder(mmdd) {
+    const m = String(mmdd || '').match(/(\d{1,2})\/(\d{1,2})/);
+    if (!m) return 0;
+    const now = new Date();
+    let d = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]));
+    if (d - now < -180 * 86400000) d = new Date(now.getFullYear() + 1, Number(m[1]) - 1, Number(m[2]));
+    else if (d - now > 180 * 86400000) d = new Date(now.getFullYear() - 1, Number(m[1]) - 1, Number(m[2]));
+    return d.getTime();
+  }
   function mergeShikama(ps) {
     const hime = ps.find(p => p.port === '姫路');
     const skm = ps.find(p => p.port === '飾磨');
@@ -964,7 +974,7 @@ if (!String.prototype.padStart) String.prototype.padStart = function (n, c) { va
     }));
     const days = Object.keys(byDate).map(k => byDate[k]);
     const order = d => ['本日', '明日'].indexOf(d.label) >= 0 ? ['本日', '明日'].indexOf(d.label) : 2;
-    days.sort((a, b) => order(a) - order(b) || a.date.localeCompare(b.date)); // 年をまたぐときも本日・明日が先
+    days.sort((a, b) => order(a) - order(b) || dayOrder(a.date) - dayOrder(b.date)); // 年をまたぐときも本日・明日が先
     days.forEach(d => d.ships.sort((a, b) => a.sortKey - b.sortKey));
     return ps.filter(p => p !== skm).map(p => p === hime ? Object.assign({}, hime, { days: days }) : p);
   }
